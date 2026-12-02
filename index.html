@@ -1,0 +1,418 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#17202a"><style>*{box-sizing:border-box}body{margin:0}</style></head><body>
+<title>Clipper Street Sweeping</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one narrow column. Verdict sign on top, tappable block map, block detail, then the longest-clear list. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --fg: #17202a; --muted: #5b6876; --line: #d5dbe2;
+  --road: #dfe4ea; --ok: #1f8a4c; --soon: #c77a00; --now: #c8281e; --on-status: #ffffff;
+  --ok-bg: #1a7a43; --soon-bg: #a86400; --now-bg: #b8231a; --focus: #1d5fd1;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12171d; --surface: #1b222b; --fg: #e8edf2; --muted: #9aa7b5; --line: #2f3a46;
+  --road: #2a333e; --ok: #3fbf74; --soon: #f0a630; --now: #ff6557; --on-status: #ffffff;
+  --ok-bg: #1a7a43; --soon-bg: #9a5c00; --now-bg: #b8231a; --focus: #7fb0ff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12171d; --surface: #1b222b; --fg: #e8edf2; --muted: #9aa7b5; --line: #2f3a46;
+  --road: #2a333e; --ok: #3fbf74; --soon: #f0a630; --now: #ff6557; --on-status: #ffffff;
+  --ok-bg: #1a7a43; --soon-bg: #9a5c00; --now-bg: #b8231a; --focus: #7fb0ff; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 40px; }
+main { max-width: 940px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font: 700 13px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+h2 { font: 700 17px/1.25 var(--display); margin: 0; text-wrap: balance; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+button { font: 600 15px/1 var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; cursor: pointer; }
+button:focus-visible, .seg:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+.sign { border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); }
+.sign[data-level] { border-color: transparent; color: var(--on-status); }
+.sign[data-level="ok"] { background: var(--ok-bg); }
+.sign[data-level="soon"] { background: var(--soon-bg); }
+.sign[data-level="now"] { background: var(--now-bg); }
+.sign .big { font: 700 clamp(26px, 8vw, 36px)/1.08 var(--display); text-wrap: balance; }
+.sign .where { font-weight: 600; }
+.sign[data-level] .sub { opacity: .92; }
+.sign .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+a.btn { font: 600 15px/1 var(--body); text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; color: var(--fg); }
+.sign[data-level] a.btn { color: var(--on-status); border-color: rgba(255,255,255,.6); }
+.invite { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.invite input { font: 400 14px var(--body); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); min-width: 220px; }
+.sign[data-level] button { background: transparent; color: var(--on-status); border-color: rgba(255,255,255,.6); }
+.note { font-size: 13px; }
+
+.mapwrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.scroll { overflow-x: auto; padding-bottom: 12px; }
+svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
+.sign, .detail, .list, footer, .hint { max-width: 560px; }
+.loc { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.loc button { padding: 16px; font-size: 16px; }
+.me { fill: #2a7de1; stroke: var(--surface); stroke-width: 2.5; pointer-events: none; }
+.hint { font-size: 12.5px; color: var(--muted); padding: 0 4px 6px; }
+.road { stroke: var(--road); stroke-width: 30; stroke-linecap: butt; fill: none; }
+.side { stroke-width: 7; stroke-linecap: round; fill: none; pointer-events: none; }
+.side.ok { stroke: var(--ok); } .side.soon { stroke: var(--soon); } .side.now { stroke: var(--now); }
+.side.sel { stroke-width: 11; }
+.seg { stroke: transparent; stroke-width: 15; fill: none; cursor: pointer; }
+.lbl { font: 500 11px var(--body); fill: var(--muted); }
+.dt { font: 600 11px var(--body); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.dt.sm { font-size: 9px; }
+.dt.ok { fill: var(--ok); } .dt.soon { fill: var(--soon); } .dt.now { fill: var(--now); }
+.lead { stroke: var(--fg); stroke-width: 2; }
+.pill { fill: var(--fg); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.pilltxt { font: 600 12px var(--body); fill: var(--bg); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.home { fill: var(--now); pointer-events: none; stroke: var(--surface); stroke-width: 2.5; }
+.car circle { fill: var(--fg); stroke: var(--surface); stroke-width: 2.5; }
+.car text { font: 700 11px var(--display); fill: var(--bg); text-anchor: middle; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 4px 2px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 6px; border-radius: 3px; display: inline-block; }
+.legend i.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--now); }
+
+.detail { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.detail dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.detail dt { color: var(--muted); } .detail dd { margin: 0; min-width: 0; }
+.chip { font-weight: 600; } .chip.ok { color: var(--ok); } .chip.soon { color: var(--soon); } .chip.now { color: var(--now); }
+
+.list { display: flex; flex-direction: column; gap: 8px; }
+.list ol { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.list li + li { border-top: 1px solid var(--line); }
+.list button { width: 100%; border: 0; border-radius: 0; background: transparent; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 14px; font-weight: 400; line-height: 1.35; }
+.list b { font-weight: 600; } .list .r { text-align: right; white-space: nowrap; }
+footer { font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+footer a { color: inherit; }
+</style>
+
+<main>
+  <h1>Street sweeping</h1>
+  <section class="sign" id="sign" aria-live="polite"></section>
+  <section class="loc" id="loc"><button class="primary" id="locbtn">I just parked here</button><p class="hint" id="locmsg" aria-live="polite">Stand by the car and tap. It uses your phone's location to find the block.</p></section>
+  <section class="mapwrap">
+    <p class="hint">Each side shows its next sweeping date and time. Two blocks in every direction from home. Swipe sideways to see it all. Tap a side to mark your car there by hand.</p>
+    <div class="scroll" id="scroll"><svg id="map" viewBox="-24 0 566 606" role="group" aria-label="Map of block sides near Clipper Street, coloured by how soon they are swept"></svg></div>
+    <div class="legend" hidden>
+      <span><i style="background:var(--now)"></i>Swept within 24 h</span>
+      <span><i style="background:var(--soon)"></i>Within 3 days</span>
+      <span><i style="background:var(--ok)"></i>Clear for 3+ days</span>
+      <span><i class="dot"></i>You live here</span>
+    </div>
+  </section>
+  <section class="detail" id="detail" hidden></section>
+  <section class="list" hidden>
+    <h2>Longest clear near home</h2>
+    <ol id="best"></ol>
+  </section>
+  <footer>
+    <p>Times are San Francisco time. Schedules come from the city's street sweeping dataset (DataSF), copied on Dec 2, 2026. The sign on the pole always wins, and this page doesn't know about other limits such as 2-hour zones, driveways or temporary no-parking signs.</p>
+    <label class="invite">Also invite to reminders <input id="invite" type="email" inputmode="email" autocomplete="off" placeholder="email (kept on this phone only)"></label>
+    <p id="sync"></p>
+  </footer>
+</main>
+
+<script>
+const SEGS = [{"id":"4880101E","st":"Dolores St","lim":"25th St – Clipper St","side":"East","a":[-122.424999,37.750233],"b":[-122.424923,37.749435],"rules":[[1,7,9,"11111"]]},{"id":"4211000S","st":"Clipper St","lim":"Dolores St – Church St","side":"South","a":[-122.424923,37.749435],"b":[-122.4272,37.749296],"rules":[[2,9,11,"01010"]]},{"id":"4880201W","st":"Dolores St","lim":"25th St – Clipper St","side":"West","a":[-122.424999,37.750233],"b":[-122.424923,37.749435],"rules":[[3,7,8,"11111"]]},{"id":"1450000S","st":"25th St","lim":"Dolores St – Church St","side":"South","a":[-122.424999,37.750233],"b":[-122.427277,37.750097],"rules":[[5,12,14,"01010"]]},{"id":"7507000N","st":"Jersey St","lim":"Dolores St – Chattanooga St","side":"North","a":[-122.425076,37.751033],"b":[-122.426251,37.750962],"rules":[[5,9,11,"01010"]]},{"id":"4879201W","st":"Dolores St","lim":"Jersey St – 25th St","side":"West","a":[-122.425076,37.751033],"b":[-122.424999,37.750233],"rules":[[3,7,8,"11111"]]},{"id":"4879101E","st":"Dolores St","lim":"Jersey St – 25th St","side":"East","a":[-122.425076,37.751033],"b":[-122.424999,37.750233],"rules":[[1,7,9,"11111"]]},{"id":"4881201W","st":"Dolores St","lim":"Clipper St – 26th St","side":"West","a":[-122.424923,37.749435],"b":[-122.424845,37.748633],"rules":[[3,7,8,"11111"]]},{"id":"1535000S","st":"26th St","lim":"Dolores St – Church St","side":"South","a":[-122.424845,37.748633],"b":[-122.427123,37.748496],"rules":[[5,9,11,"01010"]]},{"id":"4029000E","st":"Church St","lim":"25th St – Clipper St","side":"East","a":[-122.427277,37.750097],"b":[-122.4272,37.749296],"rules":[[3,8,10,"01010"]]},{"id":"4211000N","st":"Clipper St","lim":"Dolores St – Church St","side":"North","a":[-122.424923,37.749435],"b":[-122.4272,37.749296],"rules":[[5,9,11,"01010"]]},{"id":"1535000N","st":"26th St","lim":"Dolores St – Church St","side":"North","a":[-122.424845,37.748633],"b":[-122.427123,37.748496],"rules":[[2,9,11,"01010"]]},{"id":"7508000S","st":"Jersey St","lim":"Chattanooga St – Church St","side":"South","a":[-122.426251,37.750962],"b":[-122.427355,37.750896],"rules":[[2,9,11,"01010"]]},{"id":"4028000E","st":"Church St","lim":"Jersey St – 25th St","side":"East","a":[-122.427355,37.750896],"b":[-122.427277,37.750097],"rules":[[3,8,10,"01010"]]},{"id":"7508000N","st":"Jersey St","lim":"Chattanooga St – Church St","side":"North","a":[-122.426251,37.750962],"b":[-122.427355,37.750896],"rules":[[5,9,11,"01010"]]},{"id":"4882101E","st":"Dolores St","lim":"26th St – Cesar Chavez St","side":"East","a":[-122.424845,37.748633],"b":[-122.424768,37.74783],"rules":[[1,7,9,"11111"]]},{"id":"4882201W","st":"Dolores St","lim":"26th St – Cesar Chavez St","side":"West","a":[-122.424845,37.748633],"b":[-122.424768,37.74783],"rules":[[3,7,8,"11111"]]},{"id":"4881101E","st":"Dolores St","lim":"Clipper St – 26th St","side":"East","a":[-122.424923,37.749435],"b":[-122.424845,37.748633],"rules":[[1,7,9,"11111"]]},{"id":"1450000N","st":"25th St","lim":"Dolores St – Church St","side":"North","a":[-122.424999,37.750233],"b":[-122.427277,37.750097],"rules":[[2,12,14,"01010"]]},{"id":"4029000W","st":"Church St","lim":"25th St – Clipper St","side":"West","a":[-122.427277,37.750097],"b":[-122.4272,37.749296],"rules":[[1,8,10,"01010"]]},{"id":"7507000S","st":"Jersey St","lim":"Dolores St – Chattanooga St","side":"South","a":[-122.425076,37.751033],"b":[-122.426251,37.750962],"rules":[[2,9,11,"01010"]]},{"id":"2492000S","st":"Cesar Chavez St","lim":"Dolores St – Church St","side":"South","a":[-122.424768,37.74783],"b":[-122.427045,37.747696],"rules":[[5,9,11,"01010"]]},{"id":"2492000N","st":"Cesar Chavez St","lim":"Dolores St – Church St","side":"North","a":[-122.424768,37.74783],"b":[-122.427045,37.747696],"rules":[[2,9,11,"01010"]]},{"id":"3803000E","st":"Castro St","lim":"25th St – Clipper St","side":"East","a":[-122.433929,37.749696],"b":[-122.433851,37.748896],"rules":[[4,6,8,"11111"]]},{"id":"4214000N","st":"Clipper St","lim":"Noe St – Castro St","side":"North","a":[-122.43164,37.749028],"b":[-122.433851,37.748896],"rules":[[3,6,8,"11111"],[5,9,11,"01010"]]},{"id":"11532000E","st":"Sanchez St","lim":"Clipper St – 26th St","side":"East","a":[-122.429423,37.749158],"b":[-122.429346,37.748362],"rules":[[1,8,10,"01010"]]},{"id":"7509000S","st":"Jersey St","lim":"Church St – Vicksburg St","side":"South","a":[-122.427355,37.750896],"b":[-122.428466,37.750829],"rules":[[2,9,11,"01010"]]},{"id":"4214000S","st":"Clipper St","lim":"Noe St – Castro St","side":"South","a":[-122.43164,37.749028],"b":[-122.433851,37.748896],"rules":[[2,9,11,"01010"]]},{"id":"1454000S","st":"25th St","lim":"Noe St – Castro St","side":"South","a":[-122.431717,37.74983],"b":[-122.433929,37.749696],"rules":[[1,6,8,"11111"]]},{"id":"1453000N","st":"25th St","lim":"Sanchez St – Noe St","side":"North","a":[-122.4295,37.749965],"b":[-122.431717,37.74983],"rules":[[2,12,14,"01010"]]},{"id":"3802000W","st":"Castro St","lim":"Jersey St – 25th St","side":"West","a":[-122.434007,37.750495],"b":[-122.433929,37.749696],"rules":[[1,6,8,"11111"],[5,6,8,"11111"]]},{"id":"7509000N","st":"Jersey St","lim":"Church St – Vicksburg St","side":"North","a":[-122.427355,37.750896],"b":[-122.428466,37.750829],"rules":[[5,9,11,"01010"]]},{"id":"4028000W","st":"Church St","lim":"Jersey St – 25th St","side":"West","a":[-122.427355,37.750896],"b":[-122.427277,37.750097],"rules":[[1,8,10,"01010"]]},{"id":"1537000S","st":"26th St","lim":"Sanchez St – Noe St","side":"South","a":[-122.429346,37.748362],"b":[-122.431557,37.748229],"rules":[[5,9,11,"01010"]]},{"id":"1538000N","st":"26th St","lim":"Noe St – Castro St","side":"North","a":[-122.431557,37.748229],"b":[-122.433769,37.748097],"rules":[[2,9,11,"01010"]]},{"id":"7512000S","st":"Jersey St","lim":"Noe St – Castro St","side":"South","a":[-122.431794,37.750628],"b":[-122.434007,37.750495],"rules":[[2,9,11,"01010"]]},{"id":"13279000W","st":"Vicksburg St","lim":"Jersey St – 25th St","side":"West","a":[-122.428466,37.750829],"b":[-122.428389,37.750031],"rules":[[1,8,10,"01010"]]},{"id":"4213000S","st":"Clipper St","lim":"Sanchez St – Noe St","side":"South","a":[-122.429423,37.749158],"b":[-122.43164,37.749028],"rules":[[2,9,11,"01010"]]},{"id":"9630000W","st":"Noe St","lim":"25th St – Clipper St","side":"West","a":[-122.431717,37.74983],"b":[-122.43164,37.749028],"rules":[[3,6,8,"11111"]]},{"id":"4031000W","st":"Church St","lim":"26th St – Cesar Chavez St","side":"West","a":[-122.427123,37.748496],"b":[-122.427045,37.747696],"rules":[[1,8,10,"01010"]]},{"id":"1536000S","st":"26th St","lim":"Church St – Sanchez St","side":"South","a":[-122.427123,37.748496],"b":[-122.429346,37.748362],"rules":[[5,9,11,"01010"]]},{"id":"9632000W","st":"Noe St","lim":"26th St – Cesar Chavez St","side":"West","a":[-122.431557,37.748229],"b":[-122.431477,37.747434],"rules":[[1,8,10,"01010"]]},{"id":"1451000S","st":"25th St","lim":"Church St – Vicksburg St","side":"South","a":[-122.427277,37.750097],"b":[-122.428389,37.750031],"rules":[[5,12,14,"01010"]]},{"id":"3803000W","st":"Castro St","lim":"25th St – Clipper St","side":"West","a":[-122.433929,37.749696],"b":[-122.433851,37.748896],"rules":[[3,9,11,"01010"]]},{"id":"11530000E","st":"Sanchez St","lim":"Jersey St – 25th St","side":"East","a":[-122.429577,37.750762],"b":[-122.4295,37.749965],"rules":[[1,8,10,"01010"]]},{"id":"3802000E","st":"Castro St","lim":"Jersey St – 25th St","side":"East","a":[-122.434007,37.750495],"b":[-122.433929,37.749696],"rules":[[2,6,8,"11111"],[4,6,8,"11111"]]},{"id":"13279000E","st":"Vicksburg St","lim":"Jersey St – 25th St","side":"East","a":[-122.428466,37.750829],"b":[-122.428389,37.750031],"rules":[[3,8,10,"01010"]]},{"id":"9629000W","st":"Noe St","lim":"Jersey St – 25th St","side":"West","a":[-122.431794,37.750628],"b":[-122.431717,37.74983],"rules":[[1,8,10,"01010"]]},{"id":"1536000N","st":"26th St","lim":"Church St – Sanchez St","side":"North","a":[-122.427123,37.748496],"b":[-122.429346,37.748362],"rules":[[2,9,11,"01010"]]},{"id":"9629000E","st":"Noe St","lim":"Jersey St – 25th St","side":"East","a":[-122.431794,37.750628],"b":[-122.431717,37.74983],"rules":[[3,9,11,"01010"]]},{"id":"1452000S","st":"25th St","lim":"Vicksburg St – Sanchez St","side":"South","a":[-122.428389,37.750031],"b":[-122.4295,37.749965],"rules":[[5,12,14,"01010"]]},{"id":"11532000W","st":"Sanchez St","lim":"Clipper St – 26th St","side":"West","a":[-122.429423,37.749158],"b":[-122.429346,37.748362],"rules":[[3,8,10,"01010"]]},{"id":"11531000E","st":"Sanchez St","lim":"25th St – Clipper St","side":"East","a":[-122.4295,37.749965],"b":[-122.429423,37.749158],"rules":[[1,8,10,"01010"]]},{"id":"3804000W","st":"Castro St","lim":"Clipper St – 26th St","side":"West","a":[-122.433851,37.748896],"b":[-122.433769,37.748097],"rules":[[3,9,11,"01010"]]},{"id":"4030000W","st":"Church St","lim":"Clipper St – 26th St","side":"West","a":[-122.4272,37.749296],"b":[-122.427123,37.748496],"rules":[[1,8,10,"01010"]]},{"id":"4212000S","st":"Clipper St","lim":"Church St – Sanchez St","side":"South","a":[-122.4272,37.749296],"b":[-122.429423,37.749158],"rules":[[2,9,11,"01010"]]},{"id":"3805000E","st":"Castro St","lim":"26th St – Cesar Chavez St","side":"East","a":[-122.433769,37.748097],"b":[-122.433697,37.747297],"rules":[[1,9,11,"01010"]]},{"id":"7510000N","st":"Jersey St","lim":"Vicksburg St – Sanchez St","side":"North","a":[-122.428466,37.750829],"b":[-122.429577,37.750762],"rules":[[5,9,11,"01010"]]},{"id":"1454000N","st":"25th St","lim":"Noe St – Castro St","side":"North","a":[-122.431717,37.74983],"b":[-122.433929,37.749696],"rules":[[2,9,11,"01010"]]},{"id":"3805000W","st":"Castro St","lim":"26th St – Cesar Chavez St","side":"West","a":[-122.433769,37.748097],"b":[-122.433697,37.747297],"rules":[[3,9,11,"01010"]]},{"id":"7511000S","st":"Jersey St","lim":"Sanchez St – Noe St","side":"South","a":[-122.429577,37.750762],"b":[-122.431794,37.750628],"rules":[[2,9,11,"01010"]]},{"id":"7511000N","st":"Jersey St","lim":"Sanchez St – Noe St","side":"North","a":[-122.429577,37.750762],"b":[-122.431794,37.750628],"rules":[[5,9,11,"01010"]]},{"id":"4212000N","st":"Clipper St","lim":"Church St – Sanchez St","side":"North","a":[-122.4272,37.749296],"b":[-122.429423,37.749158],"rules":[[5,9,11,"01010"]]},{"id":"2496000N","st":"Cesar Chavez St","lim":"Cesar Chavez St – Castro St","side":"North","a":[-122.432129,37.74739],"b":[-122.433697,37.747297],"rules":[[1,9,11,"01010"]]},{"id":"11533000E","st":"Sanchez St","lim":"26th St – Cesar Chavez St","side":"East","a":[-122.429346,37.748362],"b":[-122.42927,37.747564],"rules":[[1,8,10,"01010"]]},{"id":"11531000W","st":"Sanchez St","lim":"25th St – Clipper St","side":"West","a":[-122.4295,37.749965],"b":[-122.429423,37.749158],"rules":[[3,8,10,"01010"]]},{"id":"7512000N","st":"Jersey St","lim":"Noe St – Castro St","side":"North","a":[-122.431794,37.750628],"b":[-122.434007,37.750495],"rules":[[5,9,11,"01010"]]},{"id":"2494000N","st":"Cesar Chavez St","lim":"Sanchez St – Noe St","side":"North","a":[-122.42927,37.747564],"b":[-122.431477,37.747434],"rules":[[2,9,11,"01010"]]},{"id":"1453000S","st":"25th St","lim":"Sanchez St – Noe St","side":"South","a":[-122.4295,37.749965],"b":[-122.431717,37.74983],"rules":[[5,12,14,"01010"]]},{"id":"1538000S","st":"26th St","lim":"Noe St – Castro St","side":"South","a":[-122.431557,37.748229],"b":[-122.433769,37.748097],"rules":[[5,9,11,"01010"]]},{"id":"11530000W","st":"Sanchez St","lim":"Jersey St – 25th St","side":"West","a":[-122.429577,37.750762],"b":[-122.4295,37.749965],"rules":[[3,8,10,"01010"]]},{"id":"9631000E","st":"Noe St","lim":"Clipper St – 26th St","side":"East","a":[-122.43164,37.749028],"b":[-122.431557,37.748229],"rules":[[3,9,11,"01010"]]},{"id":"9630000E","st":"Noe St","lim":"25th St – Clipper St","side":"East","a":[-122.431717,37.74983],"b":[-122.43164,37.749028],"rules":[[3,9,11,"01010"]]},{"id":"2493000S","st":"Cesar Chavez St","lim":"Church St – Sanchez St","side":"South","a":[-122.427045,37.747696],"b":[-122.42927,37.747564],"rules":[[5,9,11,"01010"]]},{"id":"3804000E","st":"Castro St","lim":"Clipper St – 26th St","side":"East","a":[-122.433851,37.748896],"b":[-122.433769,37.748097],"rules":[[1,9,11,"01010"]]},{"id":"1452000N","st":"25th St","lim":"Vicksburg St – Sanchez St","side":"North","a":[-122.428389,37.750031],"b":[-122.4295,37.749965],"rules":[[2,12,14,"01010"]]},{"id":"1451000N","st":"25th St","lim":"Church St – Vicksburg St","side":"North","a":[-122.427277,37.750097],"b":[-122.428389,37.750031],"rules":[[2,12,14,"01010"]]},{"id":"7510000S","st":"Jersey St","lim":"Vicksburg St – Sanchez St","side":"South","a":[-122.428466,37.750829],"b":[-122.429577,37.750762],"rules":[[2,9,11,"01010"]]},{"id":"1537000N","st":"26th St","lim":"Sanchez St – Noe St","side":"North","a":[-122.429346,37.748362],"b":[-122.431557,37.748229],"rules":[[2,9,11,"01010"]]},{"id":"4213000N","st":"Clipper St","lim":"Sanchez St – Noe St","side":"North","a":[-122.429423,37.749158],"b":[-122.43164,37.749028],"rules":[[5,9,11,"01010"]]},{"id":"4031000E","st":"Church St","lim":"26th St – Cesar Chavez St","side":"East","a":[-122.427123,37.748496],"b":[-122.427045,37.747696],"rules":[[3,8,10,"01010"]]},{"id":"2496000S","st":"Cesar Chavez St","lim":"Cesar Chavez St – Castro St","side":"South","a":[-122.432129,37.74739],"b":[-122.433697,37.747297],"rules":[[3,9,11,"01010"]]},{"id":"11533000W","st":"Sanchez St","lim":"26th St – Cesar Chavez St","side":"West","a":[-122.429346,37.748362],"b":[-122.42927,37.747564],"rules":[[3,8,10,"01010"]]},{"id":"9631000W","st":"Noe St","lim":"Clipper St – 26th St","side":"West","a":[-122.43164,37.749028],"b":[-122.431557,37.748229],"rules":[[1,8,10,"01010"]]},{"id":"9632000E","st":"Noe St","lim":"26th St – Cesar Chavez St","side":"East","a":[-122.431557,37.748229],"b":[-122.431477,37.747434],"rules":[[3,9,11,"01010"]]},{"id":"4030000E","st":"Church St","lim":"Clipper St – 26th St","side":"East","a":[-122.4272,37.749296],"b":[-122.427123,37.748496],"rules":[[3,8,10,"01010"]]},{"id":"2494000S","st":"Cesar Chavez St","lim":"Sanchez St – Noe St","side":"South","a":[-122.42927,37.747564],"b":[-122.431477,37.747434],"rules":[[5,9,11,"01010"]]},{"id":"2493000N","st":"Cesar Chavez St","lim":"Church St – Sanchez St","side":"North","a":[-122.427045,37.747696],"b":[-122.42927,37.747564],"rules":[[2,9,11,"01010"]]}];
+const DAY = 864e5, HOUR = 36e5;
+const WD = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const ORD = ["1st","2nd","3rd","4th","5th"];
+const byId = Object.fromEntries(SEGS.map(s => [s.id, s]));
+
+/* ---- time: everything is San Francisco wall-clock, held as "fake UTC" ms ---- */
+const laFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23",
+  year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+function wallOf(realMs) {
+  const p = {}; for (const x of laFmt.formatToParts(new Date(realMs))) p[x.type] = +x.value;
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second);
+}
+function realOf(wallMs) { // inverse of wallOf, good to the minute outside the DST switch hour
+  const off = t => Math.round((wallOf(t) - t) / 6e4) * 6e4;
+  return wallMs - off(wallMs - off(Date.now()));
+}
+function nextSweeps(seg, fromWall, n) {
+  const out = [], day0 = Math.floor(fromWall / DAY) * DAY;
+  for (let i = 0; i < 75 && out.length < n; i++) {
+    const d = new Date(day0 + i * DAY), nth = Math.ceil(d.getUTCDate() / 7);
+    for (const [wd, f, t, mask] of seg.rules) {
+      if (wd !== d.getUTCDay() || mask[nth - 1] !== "1") continue;
+      const start = +d + f * HOUR, end = +d + t * HOUR;
+      if (end > fromWall) out.push({ start, end });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start).slice(0, n);
+}
+const fDate = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+const fMD = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+function hr(h) { return (h % 12 || 12) + (h < 12 || h === 24 ? " AM" : " PM"); }
+function hrOf(ms) { return hr(new Date(ms).getUTCHours()); }
+function dayLabel(ms, now) {
+  const diff = Math.floor(ms / DAY) - Math.floor(now / DAY);
+  return diff === 0 ? "today" : diff === 1 ? "tomorrow" : fDate.format(ms);
+}
+function span(ms) {
+  const m = Math.max(0, Math.round(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  if (d >= 2) return d + " days" + (h ? " " + h + " h" : "");
+  if (m >= 60) return Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+  return m + " min";
+}
+function levelOf(sw, now) {
+  if (!sw) return "ok";
+  const days = Math.floor(sw.start / DAY) - Math.floor(now / DAY); // calendar days away: today or tomorrow is red, the day after is yellow
+  return days <= 1 ? "now" : days === 2 ? "soon" : "ok";
+}
+function ruleText(seg) {
+  return seg.rules.map(([wd, f, t, mask]) => {
+    const which = mask === "11111" ? "Every" : [...mask].map((c, i) => c === "1" ? ORD[i] : "").filter(Boolean).join(" & ");
+    return which + " " + WD[wd] + ", " + hr(f) + "–" + hr(t);
+  }).join("; ");
+}
+function sideText(seg) { return seg.side.toLowerCase() + " side"; }
+function shortSt(seg) { return seg.st.replace(/ St$/, ""); }
+function limText(seg) { return seg.lim.replace(/ St/g, ""); }
+
+/* ---- geometry ---- */
+const LAT0 = 37.7491, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110950;
+const COMPASS = { North: [0, -1], South: [0, 1], East: [1, 0], West: [-1, 0] };
+const homeSeg = SEGS.find(s => s.st === "Clipper St" && s.lim.startsWith("Sanchez") && s.side === "North");
+const homeLL = [homeSeg.a[0] + (homeSeg.b[0] - homeSeg.a[0]) * 0.06, homeSeg.a[1] + (homeSeg.b[1] - homeSeg.a[1]) * 0.06];
+// The real grid sits a few degrees off north. Turn the map so Clipper runs level.
+const TH = Math.atan2(-(homeSeg.a[1] - homeSeg.b[1]) * KY, (homeSeg.a[0] - homeSeg.b[0]) * KX), CT = Math.cos(-TH), ST = Math.sin(-TH);
+const M = ([lon, lat]) => { const x = (lon - homeLL[0]) * KX, y = -(lat - homeLL[1]) * KY; return [x * CT - y * ST, x * ST + y * CT]; };
+const pts = SEGS.flatMap(s => [M(s.a), M(s.b)]);
+const minX = Math.min(...pts.map(p => p[0])), minY = Math.min(...pts.map(p => p[1]));
+const P = ll => { const [x, y] = M(ll); return [x - minX, y - minY]; }; // 1 map unit = 1 metre
+const VB = [-104, -44, Math.max(...pts.map(p => p[0])) - minX + 148, Math.max(...pts.map(p => p[1])) - minY + 88];
+for (const s of SEGS) {
+  const [ax, ay] = P(s.a), [bx, by] = P(s.b), len = Math.hypot(bx - ax, by - ay);
+  const ux = (bx - ax) / len, uy = (by - ay) / len; let nx = -uy, ny = ux;
+  const c = COMPASS[s.side] || [0, 0]; if (nx * c[0] + ny * c[1] < 0) { nx = -nx; ny = -ny; }
+  const cut = Math.min(18, len * 0.2), o = 8;
+  s.road = [ax, ay, bx, by];
+  s.line = [ax + ux * cut + nx * o, ay + uy * cut + ny * o, bx - ux * cut + nx * o, by - uy * cut + ny * o];
+  s.mid = [(s.line[0] + s.line[2]) / 2, (s.line[1] + s.line[3]) / 2];
+  let ang = Math.atan2(uy, ux); if (ang > Math.PI / 4) ang -= Math.PI; if (ang <= -Math.PI * 3 / 4) ang += Math.PI;
+  const far = nx * Math.sin(ang) - ny * Math.cos(ang) > 0 ? 0 : 1; // which label line sits further from the kerb
+  s.ang = ang * 180 / Math.PI; s.near = 1 - far; s.short = len < 120 && Math.abs(s.ang) < 45;
+  s.lab = [0, 1].map(i => { const o = i === far ? 23 : 12; return [s.mid[0] + nx * o, s.mid[1] + ny * o]; });
+  const mLon = (s.a[0] + s.b[0]) / 2, mLat = (s.a[1] + s.b[1]) / 2;
+  s.walk = Math.max(1, Math.round(Math.hypot((mLon - homeLL[0]) * KX, (mLat - homeLL[1]) * KY) * 1.3 / 80));
+}
+
+/* ---- state ---- */
+const state = { parked: null, selected: null, note: "" };
+const LS = "sweep.parked";
+try { const v = JSON.parse(localStorage.getItem(LS) || "null"); if (v && byId[v.id]) state.parked = v; } catch (e) {}
+let dbDoc = null, writing = Promise.resolve();
+const NATIVE = typeof window !== "undefined" && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.sweep; // set inside the iOS app
+function nativeParked(id, at) { state.parked = id && byId[id] ? { id, at } : null; render(); } // the iOS app tells the page where the car is
+function persist() {
+  if (NATIVE) { NATIVE.postMessage(state.parked ? { type: "parked", id: state.parked.id, at: state.parked.at } : { type: "cleared" }); return; }
+  try { state.parked ? localStorage.setItem(LS, JSON.stringify(state.parked)) : localStorage.removeItem(LS); } catch (e) {}
+  if (!dbDoc) return;
+  const p = state.parked, seg = p && byId[p.id];
+  writing = writing.then(() => {
+    if (!seg) return dbDoc.delete();
+    const sw = nextSweeps(seg, wallOf(p.at), 1)[0];
+    return dbDoc.set({ segId: seg.id, street: seg.st, limits: seg.lim, side: seg.side,
+      parkedAt: new Date(p.at).toISOString(), schedule: ruleText(seg),
+      sweepStart: sw ? new Date(realOf(sw.start)).toISOString() : null,
+      sweepEnd: sw ? new Date(realOf(sw.end)).toISOString() : null });
+  }).catch(() => { state.note = "Couldn't save your spot to your account. It is saved on this device only."; renderSync(); });
+}
+function park(id) { state.parked = { id, at: Date.now() }; state.selected = null; persist(); render(); document.getElementById("sign").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+function calLink(seg, sw) { // one-tap Google Calendar event for the sweeping window, with an optional guest
+  const z = ms => new Date(realOf(ms)).toISOString().replace(/[-:]|\.\d+/g, "");
+  let inv = ""; try { inv = localStorage.getItem("sweep.invite") || ""; } catch (e) {}
+  const q = new URLSearchParams({ action: "TEMPLATE", text: "Move the car: street sweeping " + hrOf(sw.start) + "–" + hrOf(sw.end),
+    dates: z(sw.start - 3600000) + "/" + z(sw.end), location: shortSt(seg) + " St, " + sideText(seg) + ", San Francisco",
+    details: "Car is on " + shortSt(seg) + ", " + sideText(seg) + " (" + limText(seg) + "). Sweeping " + hrOf(sw.start) + "–" + hrOf(sw.end) + ". Move it before then." });
+  if (inv) q.set("add", inv);
+  return "https://calendar.google.com/calendar/render?" + q;
+}
+function unpark() { state.parked = null; persist(); render(); }
+function select(id) { state.selected = id; render(); }
+function otherSide(id) { const seg = byId[id]; return SEGS.find(x => x.id !== id && x.st === seg.st && x.lim === seg.lim); }
+function distTo(seg, [px, py]) { // metres from a point to this side's kerb line
+  const [x1, y1, x2, y2] = seg.line, dx = x2 - x1, dy = y2 - y1;
+  const k = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - x1 - k * dx, py - y1 - k * dy);
+}
+function locate() {
+  const msg = t => { document.getElementById("locmsg").textContent = t; };
+  if (NATIVE) { msg("Finding you…"); NATIVE.postMessage({ type: "locate" }); return; }
+  if (!navigator.geolocation) { msg("This browser won't share location. Tap your side of the street on the map instead."); return; }
+  msg("Finding you…");
+  navigator.geolocation.getCurrentPosition(pos => placeAt(pos.coords.longitude, pos.coords.latitude, Math.round(pos.coords.accuracy)), err => {
+    msg(err.code === 1 ? "Location is blocked for this page. Allow it in your browser settings, or tap your side of the street on the map."
+      : "Couldn't get your location. Try again outdoors, or tap your side of the street on the map.");
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+function placeAt(lon, lat, acc) {
+  const msg = t => { document.getElementById("locmsg").textContent = t; };
+  {
+    const pt = P([lon, lat]);
+    const best = SEGS.map(x => ({ x, d: distTo(x, pt) })).sort((a, b) => a.d - b.d)[0];
+    if (best.d > 60) { state.me = null; msg("You're outside the blocks this map covers, so I can't check that spot."); render(); return; }
+    state.me = pt; state.gps = true;
+    msg("Found you on " + shortSt(best.x) + ", " + sideText(best.x) + (acc ? " (location good to about " + acc + " m)" : "") + ". Phones often can't tell which side of the street, so check it.");
+    park(best.x.id);
+  }
+}
+function fromLink() { // a phone automation opens the page with #at=lat,lon when the car's Bluetooth drops
+  const m = /^#at=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(location.hash || "");
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  placeAt(+m[2], +m[1], 0);
+}
+
+/* ---- rendering ---- */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const k in attrs || {}) { if (k === "onclick") el.onclick = attrs[k]; else if (k === "class") el.className = attrs[k]; else el.setAttribute(k, attrs[k]); }
+  for (const kid of kids) if (kid != null) el.append(kid);
+  return el;
+}
+const NS = "http://www.w3.org/2000/svg";
+function s(tag, attrs) { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; }
+function whenText(sw, now) {
+  if (sw.start <= now) return "Sweeping now, until " + hrOf(sw.end);
+  return dayLabel(sw.start, now) + ", " + hrOf(sw.start) + "–" + hrOf(sw.end);
+}
+function cap(t) { return t[0].toUpperCase() + t.slice(1); }
+
+function renderSign(now) {
+  const el = document.getElementById("sign"); el.replaceChildren();
+  const p = state.parked, seg = p && byId[p.id];
+  el.hidden = !seg;
+  if (!seg) return;
+  if (false) {
+    const hs = SEGS.filter(x => x.st === homeSeg.st && x.lim === homeSeg.lim);
+    el.append(h("div", { class: "big" }, "Where did you park?"),
+      h("p", { class: "muted" }, "Tap the side of the street on the map, or pick your block:"),
+      h("div", { class: "row" }, ...hs.map(x => h("button", { onclick: () => park(x.id) }, "Clipper, " + sideText(x)))));
+    return;
+  }
+  const sw = nextSweeps(seg, now, 1)[0], lvl = levelOf(sw, now);
+  el.setAttribute("data-level", lvl);
+  let big, sub;
+  if (!sw) { big = "You're good"; sub = "No sweeping scheduled here in the next 10 weeks."; }
+  else if (sw.start <= now) { big = "Move now"; sub = "Sweeping is on until " + hrOf(sw.end) + "."; }
+  else {
+    big = (lvl === "ok" ? "Good until " : "Move by ") + hrOf(sw.start) + " " + dayLabel(sw.start, now);
+    sub = "Next sweeping " + whenText(sw, now) + ". That's " + span(sw.start - now) + " from now.";
+  }
+  el.append(h("div", { class: "big num" }, big),
+    h("p", { class: "where" }, shortSt(seg) + ", " + sideText(seg) + " · " + limText(seg)),
+    h("p", { class: "sub num" }, sub),
+    h("div", { class: "row" }, sw && sw.start > now ? h("a", { class: "btn", href: calLink(seg, sw), target: "_blank", rel: "noopener" }, "Add calendar reminder") : null, otherSide(seg.id) ? h("button", { onclick: () => park(otherSide(seg.id).id) }, "I'm on the other side") : null, h("button", { onclick: unpark }, "I moved the car")));
+}
+
+function renderMap(now) {
+  const svg = document.getElementById("map"); svg.replaceChildren();
+  const seen = new Set(), named = {};
+  for (const x of SEGS) {
+    const key = x.road.map(v => v.toFixed(0)).join();
+    if (!seen.has(key)) { seen.add(key); svg.append(s("line", { class: "road", x1: x.road[0], y1: x.road[1], x2: x.road[2], y2: x.road[3] })); }
+    const ew = x.side === "North" || x.side === "South", n = named[x.st] || (named[x.st] = { ew, pts: [] });
+    n.pts.push([x.road[0], x.road[1]], [x.road[2], x.road[3]]);
+  }
+  for (const name in named) {
+    const { ew, pts } = named[name], t = s("text", { class: "lbl" });
+    const pt = pts.reduce((a, b) => (ew ? b[0] < a[0] : b[1] < a[1]) ? b : a);
+    if (ew) { t.setAttribute("x", pt[0] - 36); t.setAttribute("y", pt[1] + 4); t.setAttribute("text-anchor", "end"); }
+    else { t.setAttribute("x", pt[0]); t.setAttribute("y", pt[1] - 34); t.setAttribute("text-anchor", "middle"); }
+    t.textContent = name.replace(/ St$/, ""); svg.append(t);
+  }
+  for (const x of SEGS) {
+    const sw = nextSweeps(x, now, 1)[0], lvl = levelOf(sw, now), [x1, y1, x2, y2] = x.line;
+    svg.append(s("line", { class: "side " + lvl + (state.selected === x.id ? " sel" : ""), x1, y1, x2, y2 }));
+    const hit = s("line", { class: "seg", x1, y1, x2, y2, tabindex: 0, role: "button",
+      "aria-label": x.st + ", " + sideText(x) + ", " + x.lim + (sw ? ". Next sweeping " + whenText(sw, now) : "") });
+    if (sw) {
+      const ap = ms => { const hh = new Date(ms).getUTCHours(); return [hh % 12 || 12, hh < 12 ? "am" : "pm"]; };
+      const [h1, m1] = ap(sw.start), [h2, m2] = ap(sw.end), win = h1 + (m1 === m2 ? "" : m1) + "–" + h2 + m2;
+      const day = sw.start <= now ? "Now" : fMD.format(sw.start);
+      (x.short ? [[day + " " + win, x.near]] : [[day, 0], [win, 1]]).forEach(([txt, i]) => {
+        const [lx, ly] = x.lab[i], d = s("text", { class: "dt " + lvl + (x.short ? " sm" : ""), x: lx, y: ly, transform: "rotate(" + x.ang.toFixed(1) + " " + lx.toFixed(1) + " " + ly.toFixed(1) + ")" });
+        d.textContent = txt; svg.append(d);
+      });
+    }
+    hit.onclick = () => select(x.id);
+    hit.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(x.id); } };
+    svg.append(hit);
+  }
+  const [cx0, cy0] = P(homeSeg.a), hx = cx0 - 24, hy = cy0 - 24; // north-west corner of Clipper and Sanchez
+  svg.append(s("circle", { class: "home", cx: hx, cy: hy, r: 8 }));
+  if (state.me) svg.append(s("circle", { class: "me", cx: state.me[0], cy: state.me[1], r: 6 }));
+  const pk = state.parked && byId[state.parked.id];
+  if (pk) {
+    const g = s("g", { class: "car" }); g.append(s("circle", { cx: pk.mid[0], cy: pk.mid[1], r: 10 }));
+    const t = s("text", { x: pk.mid[0], y: pk.mid[1] + 4 }); t.textContent = "P"; g.append(t); svg.append(g);
+  }
+}
+
+function renderDetail(now) {
+  const el = document.getElementById("detail"), seg = byId[state.selected];
+  el.hidden = !seg; el.replaceChildren(); if (!seg) return;
+  const sws = nextSweeps(seg, now, 3), lvl = levelOf(sws[0], now);
+  const isParked = state.parked && state.parked.id === seg.id;
+  el.append(h("h2", {}, seg.st + ", " + sideText(seg)), h("p", { class: "muted" }, limText(seg) + " · about " + seg.walk + " min walk from home"),
+    h("dl", { class: "num" },
+      h("dt", {}, "Next"), h("dd", { class: "chip " + lvl }, sws[0] ? cap(whenText(sws[0], now)) + (sws[0].start > now ? " (in " + span(sws[0].start - now) + ")" : "") : "Nothing in the next 10 weeks"),
+      h("dt", {}, "Then"), h("dd", {}, sws.slice(1).map(x => fDate.format(x.start)).join(", ") || "–"),
+      h("dt", {}, "Sign"), h("dd", {}, ruleText(seg))),
+    isParked ? h("p", { class: "muted" }, "This is where your car is.") : h("button", { class: "primary", onclick: () => park(seg.id) }, "I parked here"));
+}
+
+function renderBest(now) {
+  const el = document.getElementById("best"); el.replaceChildren();
+  const rows = SEGS.map(x => ({ x, sw: nextSweeps(x, now, 1)[0] }))
+    .sort((a, b) => ((b.sw ? b.sw.start : Infinity) - (a.sw ? a.sw.start : Infinity)) || (a.x.walk - b.x.walk)).slice(0, 8);
+  for (const { x, sw } of rows) {
+    el.append(h("li", {}, h("button", { onclick: () => { select(x.id); document.getElementById("detail").scrollIntoView({ block: "nearest", behavior: "smooth" }); } },
+      h("b", {}, shortSt(x) + ", " + sideText(x)), h("span", { class: "r num chip ok" }, sw ? span(sw.start - now) : "10+ weeks"),
+      h("span", { class: "muted" }, limText(x) + " · " + x.walk + " min walk"), h("span", { class: "r muted num" }, sw ? "until " + fDate.format(sw.start) : ""))));
+  }
+}
+function renderSync() { document.getElementById("sync").textContent = state.note; }
+function render() { const now = wallOf(Date.now()); renderSign(now); renderMap(now); renderDetail(now); renderBest(now); renderSync(); }
+
+if (typeof document !== "undefined") {
+  render();
+  { // on a narrow screen the map scrolls sideways: start it centred on home
+    const sc = document.getElementById("scroll"), hx = (P(homeLL)[0] - VB[0]) / VB[2], svg = document.getElementById("map");
+    svg.setAttribute("viewBox", VB.map(v => v.toFixed(0)).join(" ")); svg.style.minWidth = Math.round(VB[2] * 0.92) + "px";
+    sc.scrollLeft = Math.max(0, hx * sc.scrollWidth - sc.clientWidth / 2);
+  }
+  document.getElementById("locbtn").onclick = locate;
+  fromLink(); window.addEventListener("hashchange", fromLink);
+  { const inv = document.getElementById("invite"); try { inv.value = localStorage.getItem("sweep.invite") || ""; } catch (e) {}
+    inv.onchange = () => { try { localStorage.setItem("sweep.invite", inv.value.trim()); } catch (e) {} render(); }; }
+  setInterval(render, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  (async () => {
+    const db = window.claude && window.claude.use ? await window.claude.use("db") : null;
+    if (!db) { state.note = "Your spot is saved on this device only."; renderSync(); return; }
+    dbDoc = db.doc("parking/current");
+    const timer = setTimeout(() => { state.note = "Can't reach your saved spot yet. Showing what this device remembers."; renderSync(); }, 10000);
+    dbDoc.onSnapshot(snap => {
+      if (snap.metadata.fromCache && !snap.exists) return;
+      if (!snap.metadata.fromCache) { clearTimeout(timer); state.note = "Your spot is saved to your account, so it follows you across devices."; }
+      const d = snap.exists ? snap.data() : null;
+      const next = d && byId[d.segId] ? { id: String(d.segId), at: Date.parse(d.parkedAt) || Date.now() } : null;
+      if (snap.metadata.hasPendingWrites) return;
+      if ((next && next.id) !== (state.parked && state.parked.id) || (next && next.at) !== (state.parked && state.parked.at)) {
+        state.parked = next; try { next ? localStorage.setItem(LS, JSON.stringify(next)) : localStorage.removeItem(LS); } catch (e) {}
+      }
+      render();
+    }, () => { clearTimeout(timer); state.note = "Your spot is saved on this device only."; renderSync(); });
+  })();
+}
+</script>
+
+</body></html>
